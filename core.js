@@ -293,7 +293,9 @@ A.menu = () => modal(`<h2>${esc(cur.name)}</h2>
   </ul>`);
 A.settings = () => modal(`<h2>Gemini and sound</h2>
   <label class="f">Your Gemini API key<span class="hint">Get a free key at aistudio.google.com. It is saved only on this device, only for this profile.</span><input type="password" id="st-key" value="${esc(cur.key)}" autocomplete="off" placeholder="AIza..."></label>
-  <label class="f">Model<span class="hint">Change this if Google retires the default.</span><input type="text" id="st-model" value="${esc(cur.model || 'gemini-2.5-flash')}"></label>
+  <label class="f">Model<span class="hint">Use the model ID, like gemini-2.5-flash, not the display name. Tap the link below to list the IDs your key can use.</span><input type="text" id="st-model" value="${esc(cur.model || 'gemini-2.5-flash')}" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+  <button type="button" class="link" data-act="listModels">Find models available to my key</button>
+  <div class="chips" id="st-models" style="margin-top:6px"></div>
   <label class="f"><span class="row"><input type="checkbox" id="st-sound" ${DB.prefs.sound ? 'checked' : ''} style="width:22px;height:22px"> Beeps in timers and yoga flows</span></label>
   <label class="f"><span class="row"><input type="checkbox" id="st-voice" ${DB.prefs.voice ? 'checked' : ''} style="width:22px;height:22px"> Spoken pose names in yoga flows</span></label>
   <div class="err" id="st-err"></div>
@@ -308,6 +310,21 @@ A.testKey = async el => {
   try { await gemini(cur, { prompt: 'Reply with the single word: ready' }); err.style.color = 'var(--ok)'; err.textContent = 'Key works.'; }
   catch (e) { err.style.color = 'var(--bad)'; err.textContent = e.message; }
 };
+A.listModels = async () => {
+  const err = $('#st-err'), box = $('#st-models'), key = $('#st-key').value.trim();
+  if (!key) { err.style.color = 'var(--bad)'; err.textContent = 'Paste your key first.'; return; }
+  err.style.color = 'var(--mute)'; err.textContent = 'Looking up models...'; box.innerHTML = '';
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j?.error?.message || 'Google did not accept the key.');
+    const ms = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /gemini/i.test(m.name) && !/embed|image|tts|audio|live|vision|robotics|computer|thinking-exp/i.test(m.name))
+      .map(m => m.name.replace(/^models\//, '')).sort((a, b) => (/flash/.test(b) - /flash/.test(a)) || b.localeCompare(a, undefined, { numeric: true }));
+    err.textContent = ms.length ? 'Tap one to use it:' : 'No Gemini models found for this key.';
+    box.innerHTML = ms.slice(0, 14).map(m => `<button type="button" class="chip" aria-pressed="false" data-act="useModel" data-v="${esc(m)}">${esc(m)}</button>`).join('');
+  } catch (e) { err.style.color = 'var(--bad)'; err.textContent = e.message; }
+};
+A.useModel = el => { $('#st-model').value = el.dataset.v; $('#st-err').textContent = ''; $$('#st-models .chip').forEach(c => c.setAttribute('aria-pressed', c === el)); };
 A.exportBackup = () => {
   const data = { ironmat: 1, exported: new Date().toISOString(), profile: { ...cur, key: '' } };
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
