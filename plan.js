@@ -118,7 +118,8 @@ function altsFor(p, id, dayIdxN) {
 /* ---------- Gemini ---------- */
 async function gemini(p, { system, prompt, json = false }) {
   if (!p.key) throw new Error('Add your Gemini key first (profile menu, then Gemini key).');
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(p.model || 'gemini-2.5-flash')}:generateContent`;
+  const mid = String(p.model || 'gemini-2.5-flash').trim().replace(/^models\//i, '').toLowerCase().replace(/\s+/g, '-');
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mid)}:generateContent`;
   const body = { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: .7, ...(json ? { responseMimeType: 'application/json' } : {}) } };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   let r, j;
@@ -128,7 +129,7 @@ async function gemini(p, { system, prompt, json = false }) {
     const m = j?.error?.message || '';
     if (r.status === 400 && /api key/i.test(m)) throw new Error('Gemini did not accept this key. Check it in settings.');
     if (r.status === 403) throw new Error('This key is not allowed to use Gemini. Check the key in Google AI Studio.');
-    if (r.status === 404) throw new Error('That model name was not found. Change the model in settings.');
+    if (r.status === 404 || /model name|not found/i.test(m)) throw new Error('Google does not recognise that model ID. In settings, tap "Find models available to my key" and pick one.');
     if (r.status === 429) throw new Error('Gemini is rate limited right now. Wait a minute and try again.');
     throw new Error(m || 'Gemini returned an error (' + r.status + ').');
   }
